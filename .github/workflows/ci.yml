@@ -2,14 +2,22 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: &ignored_paths
+      - '.agents/skills/**'
+      - skills-lock.json
+      - renovate.json
+      - AGENTS.md
+      - README.md
+      - 'docs/**'
   pull_request:
+    paths-ignore: *ignored_paths
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   checks:
@@ -47,7 +55,7 @@ jobs:
 
   publish:
     needs: checks
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event_name != 'pull_request'
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -58,29 +66,92 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          # Fetch the current branch tip without replacing it with the event SHA.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check publication revision
+        id: revision
+        shell: bash
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "::notice::Only the exact default branch ref may publish"
+            exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # Keep these paths aligned with Dockerfile and .dockerignore.
+            image_inputs=(
+              Dockerfile .dockerignore go.mod go.sum
+              ':(glob)cmd/arrtify/*.go'
+              ':(glob)internal/cleaner/*.go'
+              ':(exclude,glob)**/*_test.go'
+            )
+
+            if [[ "${PUSH_BEFORE:?Missing push base SHA}" == 0000000000000000000000000000000000000000 ]]; then
+              # Compare the first push to an empty tree when the branch is created.
+              before=$(git mktree </dev/null)
+            else
+              before=$(git rev-parse --verify --end-of-options "$PUSH_BEFORE^{commit}")
+            fi
+            changed=$(git diff --no-renames --name-only "$before" "$GITHUB_SHA" -- "${image_inputs[@]}")
+            if [[ -z "$changed" ]]; then
+              echo "::notice::This push has no production image changes"
+              exit 0
+            fi
+
+            tip=$(git rev-parse --verify "refs/remotes/origin/$DEFAULT_BRANCH^{commit}")
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" "$tip"; then
+              echo "::error::The verified commit is outside the current default branch"
+              exit 1
+            fi
+
+            # Check history so a later change followed by a revert still supersedes this push.
+            newer=$(git rev-list --first-parent -1 "$GITHUB_SHA..$tip" -- "${image_inputs[@]}")
+            if [[ -n "$newer" ]]; then
+              echo "::notice::A newer production image change superseded this image build"
+              exit 0
+            fi
+          fi
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        if: steps.revision.outputs.publish == 'true'
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        if: steps.revision.outputs.publish == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate image metadata
+        id: meta
+        if: steps.revision.outputs.publish == 'true'
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable=${{ github.event_name == 'push' }}
+            type=sha,format=long,prefix=,enable=${{ github.event_name == 'push' }}
+            type=sha,prefix=manual-,enable=${{ github.event_name == 'workflow_dispatch' }}
       - name: Build and publish both architectures
         id: image
+        if: steps.revision.outputs.publish == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           pull: true
-          tags: ${{ env.IMAGE }}:latest
+          tags: ${{ steps.meta.outputs.tags }}
           build-args: VERSION=${{ github.sha }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=arrtify
           cache-to: type=gha,mode=max,scope=arrtify
       - name: Report immutable deployment reference
+        if: steps.revision.outputs.publish == 'true'
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
         run: echo "$IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"

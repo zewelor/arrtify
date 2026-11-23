@@ -77,6 +77,25 @@ Testing decisions:
   sequences provide the required observable failure evidence at lower cost;
   reassess if coordination or concurrency is introduced.
 
+## Image publication
+
+CI verifies pull requests and pushes to `main`. It skips changes confined to
+`README.md`, `AGENTS.md`, `docs/`, `.agents/skills/`, `skills-lock.json`,
+or `renovate.json`. Tests, their fixtures under `internal/cleaner/testdata/`,
+and changes to the CI workflow run the full gate.
+
+After verification, a push publishes `latest` and the full commit SHA when it
+changes production image inputs. These include non-test Go files in
+`cmd/arrtify` and `internal/cleaner`, `go.mod`, `go.sum`, `Dockerfile`, and
+`.dockerignore`. Tests, fixtures, the configuration example, and CI changes
+alone run checks without publishing. The image reports the published commit
+SHA as its version.
+
+A newer production input change on the first-parent history of `main`
+supersedes an older image build, even if the newer run fails or the change is
+later reverted. A manual run on `main` publishes only `manual-<short-sha>`.
+The workflow summary records the published image by digest.
+
 ## Compatibility
 
 Transmission uses JSON-RPC 2.0 `session_get` and `torrent_get`, named params and
