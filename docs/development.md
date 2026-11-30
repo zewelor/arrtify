@@ -96,18 +96,6 @@ supersedes an older image build, even if the newer run fails or the change is
 later reverted. A manual run on `main` publishes only `manual-<short-sha>`.
 The workflow summary records the published image by digest.
 
-GHCR cleanup runs on the first of each month at 03:27 UTC and shares a concurrency group with
-image publication. Manual runs require the default branch and preview deletions
-by default. Cleanup keeps `latest`, images at most 60 days old, and the 10
-newest tagged images among the remaining older candidates. It removes eligible
-older untagged images and preserves the manifests and attestations referenced by
-retained images. It validates multi-architecture manifests with automatic
-partial-image deletion disabled. The Arrtify package must grant this
-repository Admin access under Manage Actions access.
-
-A GitOps pin alone does not protect a digest from cleanup. Check that an older
-rollback digest is still available in GHCR before deploying it.
-
 ## Compatibility
 
 Transmission uses JSON-RPC 2.0 `session_get` and `torrent_get`, named params and
