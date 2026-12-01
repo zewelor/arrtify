@@ -18,7 +18,7 @@ lint:
     golangci-lint run ./...
 
 test:
-    go test -race ./...
+    go test -race -count=1 ./...
 
 e2e:
     go test -race -count=1 ./tests/e2e
@@ -49,4 +49,6 @@ fuzz:
     go test ./internal/cleaner -run '^$' -fuzz '^FuzzRemoveTarget$' -fuzztime 5s -parallel 2
 
 # Both source and container checks use only synthetic local API data.
-ci: fmt-check vet lint test fuzz vuln build container-test
+ci: ci-source container-test
+
+ci-source: fmt-check vet lint test fuzz vuln build
