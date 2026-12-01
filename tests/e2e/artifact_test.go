@@ -3,6 +3,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -63,7 +64,7 @@ func TestFailedScenarioIsRecorded(t *testing.T) {
 	cmd := exec.CommandContext(ctx, testBinary, "-test.run=^TestCLI/dry-run_protects_both_full_queues$")
 	cmd.Dir = testDir
 	output, err := cmd.CombinedOutput()
-	exit, ok := err.(*exec.ExitError)
+	exit, ok := errors.AsType[*exec.ExitError](err)
 	if !ok || exit.ExitCode() != 1 {
 		t.Fatalf("expected failed scenario: %v\n%s", err, output)
 	}

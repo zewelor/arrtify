@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -112,7 +113,7 @@ func runFixtureServer() int {
 	select {
 	case <-ctx.Done():
 	case err := <-serveDone:
-		if err != nil && err != http.ErrServerClosed {
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			fmt.Fprintln(os.Stderr, "fixture server stopped")
 			return 1
 		}
@@ -870,7 +871,7 @@ func TestCLI(t *testing.T) {
 			err := cmd.Run()
 			code := 0
 			if err != nil {
-				if e, ok := err.(*exec.ExitError); ok {
+				if e, ok := errors.AsType[*exec.ExitError](err); ok {
 					code = e.ExitCode()
 				} else {
 					t.Fatal(err)
@@ -1385,7 +1386,7 @@ func runCLIWithConfigEnv(t *testing.T, config string, env []string, args ...stri
 	cmd.Stderr = &logs
 	code := 0
 	if err := cmd.Run(); err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			code = exit.ExitCode()
 		} else {
 			t.Fatal(err)
@@ -1622,7 +1623,7 @@ func TestConfigFileSelection(t *testing.T) {
 			cmd.Stdout, cmd.Stderr = &out, &logs
 			code := 0
 			if err := cmd.Run(); err != nil {
-				if exit, ok := err.(*exec.ExitError); ok {
+				if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 					code = exit.ExitCode()
 				} else {
 					t.Fatal(err)
@@ -1674,7 +1675,7 @@ func TestCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := cmd.Wait()
-	exit, ok := err.(*exec.ExitError)
+	exit, ok := errors.AsType[*exec.ExitError](err)
 	if ok {
 		result.Exit = exit.ExitCode()
 	} else if err == nil {

@@ -8,7 +8,11 @@ Go's module tool mechanism. There are no other runtime dependencies.
 
 ## Verification
 
-Blocking local checks are `just ci`: formatting, `go vet ./...`,
+Install the golangci-lint version pinned in [`.tool-versions`](../.tool-versions)
+from the official release and put it on `PATH`. With mise, run `mise install`
+and use `mise exec -- just ci` or `mise exec -- just lint` to select the pinned version.
+
+Blocking local checks are `just ci`: formatting, `go vet ./...`, lint,
 `go test -race ./...`, bounded fuzzing pilots, `go tool govulncheck ./...`, static CLI build, and the actual scratch-image smoke. The race
 suite includes the hermetic E2E package, which builds and exercises the actual
 binary and writes `artifacts/e2e.json` with exit codes, counters and reports. Scenario cleanup records failures too:

@@ -1,0 +1,11 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errorlint
+  settings:
+    errorlint:
+      comparison: true
+      asserts: true
+      errorf: false
