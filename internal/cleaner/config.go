@@ -118,6 +118,7 @@ func ParseConfig(r io.Reader, lookup func(string) (string, bool)) (Config, error
 		return Config{}, errors.New("invalid YAML configuration: check fields, types and duplicate keys")
 	}
 	var extra any
+	//nolint:errorlint // YAML decoding returns literal io.EOF at the end of the stream.
 	if err := dec.Decode(&extra); err != io.EOF {
 		return Config{}, errors.New("configuration must contain exactly one YAML document")
 	}

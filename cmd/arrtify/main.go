@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -40,7 +41,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// FlagSet invokes Usage for parse failures too; stdout must remain JSON.
 	flags.Usage = func() {}
 	parseErr := flags.Parse(args)
-	if parseErr == flag.ErrHelp {
+	if errors.Is(parseErr, flag.ErrHelp) {
 		showHelp()
 		return 0
 	}
