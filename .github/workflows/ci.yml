@@ -2,18 +2,23 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: &ignored_paths
-      - '.agents/skills/**'
-      - skills-lock.json
-      - renovate.json
-      - AGENTS.md
-      - README.md
-      - 'docs/**'
   pull_request:
-    paths-ignore: *ignored_paths
   workflow_dispatch:
 
 permissions: {}
+
+env:
+  # Match the production COPY inputs after applying .dockerignore.
+  IMAGE_INPUTS: |-
+    Dockerfile
+    Dockerfile.dockerignore
+    .dockerignore
+    go.mod
+    go.sum
+    :(glob)cmd/**
+    :(glob)internal/**
+    :(exclude,glob)**/*_test.go
+    :(exclude,glob)**/testdata/**
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,6 +28,8 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      image: ${{ steps.inputs.outputs.image }}
     permissions:
       contents: read
     env:
@@ -30,7 +37,50 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Select image checks
+        id: inputs
+        shell: bash
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch)
+              echo 'smoke=true' >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            push)
+              if [[ "${PUSH_BEFORE:?Missing push base SHA}" == 0000000000000000000000000000000000000000 ]]; then
+                before=$(git mktree </dev/null)
+              else
+                before=$(git rev-parse --verify --end-of-options "$PUSH_BEFORE^{commit}")
+              fi
+              compare=("$before" "$GITHUB_SHA")
+              ;;
+            pull_request)
+              compare=("${PR_BASE:?Missing PR base SHA}...${PR_HEAD:?Missing PR head SHA}")
+              ;;
+            *)
+              echo "::error::Unsupported image selection event: $GITHUB_EVENT_NAME"
+              exit 1
+              ;;
+          esac
+
+          readarray -t image_inputs <<< "$IMAGE_INPUTS"
+          image_changes=$(git diff --no-renames --name-only "${compare[@]}" -- "${image_inputs[@]}")
+          if [[ -n "$image_changes" ]]; then
+            printf 'image=true\nsmoke=true\n' >> "$GITHUB_OUTPUT"
+          else
+            smoke_changes=$(git diff --no-renames --name-only "${compare[@]}" -- \
+              tests/e2e/container_test.go tests/e2e/cli_test.go justfile .github/workflows/ci.yml)
+            if [[ -n "$smoke_changes" ]]; then
+              echo 'smoke=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
@@ -44,10 +94,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends just
           just --version
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Check Go module files
         run: go mod tidy -diff
-      - run: just ci
+      - run: just ci-source
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        if: steps.inputs.outputs.smoke == 'true'
+      - run: just container-test
+        if: steps.inputs.outputs.smoke == 'true'
       - name: Upload hermetic E2E evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -60,7 +113,10 @@ jobs:
 
   publish:
     needs: checks
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      ((github.event_name == 'push' && needs.checks.outputs.image == 'true') ||
+      github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -84,33 +140,13 @@ jobs:
         shell: bash
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
             echo "::notice::Only the exact default branch ref may publish"
             exit 0
           fi
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            # Keep these paths aligned with Dockerfile and .dockerignore.
-            image_inputs=(
-              Dockerfile .dockerignore go.mod go.sum
-              ':(glob)cmd/arrtify/*.go'
-              ':(glob)internal/cleaner/*.go'
-              ':(exclude,glob)**/*_test.go'
-            )
-
-            if [[ "${PUSH_BEFORE:?Missing push base SHA}" == 0000000000000000000000000000000000000000 ]]; then
-              # Compare the first push to an empty tree when the branch is created.
-              before=$(git mktree </dev/null)
-            else
-              before=$(git rev-parse --verify --end-of-options "$PUSH_BEFORE^{commit}")
-            fi
-            changed=$(git diff --no-renames --name-only "$before" "$GITHUB_SHA" -- "${image_inputs[@]}")
-            if [[ -z "$changed" ]]; then
-              echo "::notice::This push has no production image changes"
-              exit 0
-            fi
-
+            readarray -t image_inputs <<< "$IMAGE_INPUTS"
             tip=$(git rev-parse --verify "refs/remotes/origin/$DEFAULT_BRANCH^{commit}")
             if ! git merge-base --is-ancestor "$GITHUB_SHA" "$tip"; then
               echo "::error::The verified commit is outside the current default branch"

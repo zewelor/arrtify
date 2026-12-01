@@ -83,17 +83,16 @@ Testing decisions:
 
 ## Image publication
 
-CI verifies pull requests and pushes to `main`. It skips changes confined to
-`README.md`, `AGENTS.md`, `docs/`, `.agents/skills/`, `skills-lock.json`,
-or `renovate.json`. Tests, their fixtures under `internal/cleaner/testdata/`,
-and changes to the CI workflow run the full gate.
+CI runs `just ci-source` on every pull request and push to `main`. CI adds
+the container smoke for changes to image inputs, the smoke test and its CLI
+fixture, or CI commands, and on manual runs.
 
 After verification, a push publishes `latest` and the full commit SHA when it
 changes production image inputs. These include non-test Go files in
-`cmd/arrtify` and `internal/cleaner`, `go.mod`, `go.sum`, `Dockerfile`, and
-`.dockerignore`. Tests, fixtures, the configuration example, and CI changes
-alone run checks without publishing. The image reports the published commit
-SHA as its version.
+`cmd/arrtify` and `internal/cleaner`, `go.mod`, `go.sum`, `Dockerfile`,
+`Dockerfile.dockerignore`, and `.dockerignore`. Tests, fixtures, the configuration
+example, and CI changes alone run checks without publishing. The image reports
+the published commit SHA as its version.
 
 A newer production input change on the first-parent history of `main`
 supersedes an older image build, even if the newer run fails or the change is
