@@ -96,8 +96,14 @@ the published commit SHA as its version.
 
 A newer production input change on the first-parent history of `main`
 supersedes an older image build, even if the newer run fails or the change is
-later reverted. A manual run on `main` publishes only `manual-<short-sha>`.
-The workflow summary records the published image by digest.
+later reverted.
+
+To publish manually, select `main` under **Actions → CI → Run workflow** and
+choose a mode. The default `diagnostic` mode publishes `manual-<short-sha>`.
+Use `recover_latest` to publish `latest` and the full commit SHA even after a
+push that only changed documentation, tests, or tooling. Recovery fails if
+`main` advances before the publication check. Start a new recovery run on
+`main` in that case. The workflow summary records the published image by digest.
 
 ## Compatibility
 

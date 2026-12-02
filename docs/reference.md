@@ -244,13 +244,14 @@ vulnerabilities, short fuzzing pilots, static build and the container smoke.
 normalization and remove-target fuzzing pilots. See [development.md](development.md) for
 API contracts, limits, test decisions, and boundaries of the evidence.
 
-GitHub Actions runs the same checks with read-only repository permissions. After
-they pass on a push or manual run on `main`, a separate job publishes `ghcr.io/zewelor/arrtify:latest` for
-linux/amd64 and linux/arm64, stamps `app_version` with the source commit, and
-reports its digest. Only that job receives package write permission. GitOps pins
-the published digest. Renovate uses shared Go and GitHub Actions presets and
-pins Action updates. Action updates may automerge after CI; other dependencies
-remain manual.
+GitHub Actions verifies changes with read-only repository permissions. A separate
+job publishes `ghcr.io/zewelor/arrtify` for linux/amd64 and linux/arm64, stamps
+`app_version` with the source commit, and reports its digest. See the
+[publication rules](development.md#image-publication) for eligible pushes and
+manual modes. Only the publish job receives package write permission. GitOps
+pins the published digest. Renovate uses shared Go and GitHub Actions presets
+and pins Action updates. Action updates may automerge after CI. Other
+dependencies remain manual.
 
 ## Container and cluster operation
 

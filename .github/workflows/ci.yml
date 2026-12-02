@@ -4,6 +4,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: diagnostic publishes manual-<short-sha>. recover_latest publishes latest and the full SHA.
+        type: choice
+        default: diagnostic
+        options:
+          - diagnostic
+          - recover_latest
 
 permissions: {}
 
@@ -116,7 +124,7 @@ jobs:
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       ((github.event_name == 'push' && needs.checks.outputs.image == 'true') ||
-      github.event_name == 'workflow_dispatch')
+      (github.event_name == 'workflow_dispatch' && (inputs.mode == 'diagnostic' || inputs.mode == 'recover_latest')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -178,9 +186,24 @@ jobs:
           images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=raw,value=latest,enable=${{ github.event_name == 'push' }}
-            type=sha,format=long,prefix=,enable=${{ github.event_name == 'push' }}
-            type=sha,prefix=manual-,enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'push' || inputs.mode == 'recover_latest' }}
+            type=sha,format=long,prefix=,enable=${{ github.event_name == 'push' || inputs.mode == 'recover_latest' }}
+            type=sha,prefix=manual-,enable=${{ inputs.mode == 'diagnostic' }}
+
+      - name: Confirm recovery revision is still current
+        if: steps.revision.outputs.publish == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode == 'recover_latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          tip=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${DEFAULT_BRANCH}" --jq .object.sha)
+          if [[ "$GITHUB_SHA" != "$tip" ]]; then
+            echo "::error::Recovery commit $GITHUB_SHA differs from current $DEFAULT_BRANCH tip $tip. Start a new recover_latest run on $DEFAULT_BRANCH."
+            exit 1
+          fi
+
       - name: Build and publish both architectures
         id: image
         if: steps.revision.outputs.publish == 'true'
