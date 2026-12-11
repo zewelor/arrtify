@@ -7,5 +7,13 @@
     "github>zewelor/renovate-config//presets/go"
   ],
   "automerge": false,
-  "platformAutomerge": false
+  "platformAutomerge": false,
+  "ignoreTests": false,
+  "packageRules": [
+    {
+      "description": "Automerge minor and patch updates after CI",
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    }
+  ]
 }
