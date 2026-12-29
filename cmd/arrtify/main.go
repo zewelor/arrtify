@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,9 +19,26 @@ import (
 	"github.com/zewelor/arrtify/internal/cleaner"
 )
 
-var version = "dev"
+// Container builds set this to /proc/self/exe to hash the running binary.
+var executablePath string
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func appVersion() (string, error) {
+	if executablePath == "" {
+		return "dev", nil
+	}
+	file, err := os.Open(executablePath)
+	if err != nil {
+		return "unknown", err
+	}
+	hash := sha256.New()
+	_, readErr := io.Copy(hash, file)
+	if err := errors.Join(readErr, file.Close()); err != nil {
+		return "unknown", err
+	}
+	return "sha256:" + hex.EncodeToString(hash.Sum(nil)), nil
+}
 
 func run(args []string, stdout, stderr io.Writer) int {
 	started := time.Now()
@@ -55,6 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	runID := hex.EncodeToString(id)
+	version, versionErr := appVersion()
 	baseLogger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 		if a.Key == slog.TimeKey {
 			a.Value = slog.TimeValue(a.Value.Time().UTC())
@@ -109,12 +128,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return code
 	}
-	invalid := func(message string) int {
+	startupFailure := func(code int, event, message string) int {
 		logger.Info("run started", "event", "run_started")
 		report.Status = "failed"
 		report.Errors = 1
-		logger.Error(message, "event", "configuration_failed")
-		return finish(2)
+		logger.Error(message, "event", event)
+		return finish(code)
+	}
+	if versionErr != nil {
+		return startupFailure(1, "version_failed", "cannot hash application executable")
+	}
+	invalid := func(message string) int {
+		return startupFailure(2, "configuration_failed", message)
 	}
 	if parseErr != nil || flags.NArg() != 0 {
 		return invalid("invalid command-line arguments; use --help")

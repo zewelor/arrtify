@@ -880,6 +880,9 @@ func TestCLI(t *testing.T) {
 			result.Exit = code
 			result.Report = verifyOutput(t, out.Bytes(), logs.Bytes(), code)
 			report := result.Report
+			if report.Version != "dev" {
+				t.Fatalf("source build app_version = %q, want dev", report.Version)
+			}
 			if code != tc.exit || report.Status != tc.status || report.Mode != tc.mode || report.Scanned != tc.scanned || report.Planned != tc.planned || report.WouldDelete != tc.planned || report.Skipped != tc.skipped || report.NotAttempted != tc.notAttempted {
 				t.Fatalf("exit %d, report %+v\n%s", code, report, logs.String())
 			}

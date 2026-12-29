@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,6 +85,19 @@ func TestContainerSmoke(t *testing.T) {
 		result.Requests = requests
 		result.Mutations = mutations
 		result.Report = verifyOutput(t, out, logs, exit)
+
+		// The fixture runs the helper from a mount in the same image.
+		executable := filepath.Join(t.TempDir(), "arrtify")
+		if output, err := runDocker(ctx, "cp", fixtureID+":/arrtify", executable); err != nil {
+			t.Fatalf("copy image executable: %v\n%s", err, output)
+		}
+		data, err := os.ReadFile(executable)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := fmt.Sprintf("sha256:%x", sha256.Sum256(data)); result.Report.Version != want {
+			t.Fatalf("app_version = %q, want %q", result.Report.Version, want)
+		}
 
 		guarded := 0
 		for _, decision := range result.Report.Decisions {

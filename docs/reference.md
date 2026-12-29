@@ -60,7 +60,7 @@ Decision fields distinguish observations, configured limits and comparison resul
 | `criteria.min_upload_ratio` | Minimum upload ratio from the applied rule (`ratio` in YAML). |
 | `criteria.min_seed_time` / `criteria.max_seed_time` | Configured minimum and optional maximum seeding durations. |
 | `criteria.*_met` | Result of comparing the observation with the named limit. |
-| `app_version` | Arrtify's build version, distinct from external service versions. |
+| `app_version` | Opaque display value shared by logs and the final report. Images use `sha256:<hex>` of the running executable for that architecture. Local source builds use `dev`. |
 
 A rule is satisfied when `(min_upload_ratio_met AND min_seed_time_met) OR
 max_seed_time_met`. The reason is `rule_satisfied` or `rule_not_satisfied`,
@@ -245,11 +245,15 @@ normalization and remove-target fuzzing pilots. See [development.md](development
 API contracts, limits, test decisions, and boundaries of the evidence.
 
 GitHub Actions verifies changes with read-only repository permissions. A separate
-job publishes `ghcr.io/zewelor/arrtify` for linux/amd64 and linux/arm64, stamps
-`app_version` with the source commit, and reports its digest. See the
-[publication rules](development.md#image-publication) for eligible pushes and
-manual modes. Only the publish job receives package write permission. GitOps
-pins the published digest. Renovate uses shared Go and GitHub Actions presets
+job publishes `ghcr.io/zewelor/arrtify` for linux/amd64 and linux/arm64. GitOps
+pins the published OCI index digest. Use the full commit tag and the
+[separate build attestation](development.md#image-publication) to trace a
+deployment to source. Multiple commits can produce the same index, and the two
+architectures typically report different `app_version` values. If an image cannot
+read its executable, it reports `unknown`, logs `version_failed` and exits 1
+before accessing services.
+
+Only the publish job receives package write permission. Renovate uses shared Go and GitHub Actions presets
 and pins Action updates. Action updates may automerge after CI. Other
 dependencies remain manual.
 
