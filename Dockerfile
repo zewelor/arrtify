@@ -11,7 +11,7 @@ COPY internal ./internal
 RUN test -s /etc/ssl/certs/ca-certificates.crt \
     && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
         go build -buildvcs=false -trimpath \
-        -ldflags "-s -w -X main.executablePath=/proc/self/exe" \
+        -ldflags "-s -w" \
         -o /out/arrtify ./cmd/arrtify
 
 FROM scratch

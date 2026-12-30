@@ -47,11 +47,6 @@ uncertain responses, failed/still-present confirmations and cancellation.
 
 Testing decisions:
 
-- Compare the image's reported `app_version` with an independent SHA-256 of
-  `/arrtify` copied from the smoke fixture. Test open and read failures before
-  configuration loading. Skip extra fuzzing, stateful tests and formal modeling
-  for this field. The standard library hashes one file with no custom parser,
-  persistent state or concurrency protocol.
 - Adopt focused HTTP/CLI cases for the read-only Arr import reports: only the
   configured imported label selects assessment (custom names, case-insensitive
   matching, and no hardcoded default); exact hashes (including uppercase
@@ -112,10 +107,8 @@ push that only changed documentation, tests, or tooling. Recovery fails if
 GitOps pins the two-platform OCI index. For a fixed builder and the same
 production inputs, the index should stay identical across revisions. CI sets
 `SOURCE_DATE_EPOCH=0`, rewrites layer timestamps and supplies only a stable
-repository source label. The Go build disables VCS stamping and trims paths.
-Container builds hash `/proc/self/exe` once at startup for `app_version`.
-This identifies the platform binary. A CA bundle change alone can change the
-image digest while leaving that value unchanged. Source builds report `dev`.
+repository source label. The Go build disables VCS stamping and trims paths,
+and the binary does not embed a build version.
 
 Each successful push to GHCR is followed by a separate GitHub build attestation
 for the exact index digest, including diagnostic builds. Keeping provenance
