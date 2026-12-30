@@ -18,7 +18,7 @@ is invalid. Relative paths are resolved from the working directory.
 
 `--check` validates YAML and required environment without network access. Ordinary
 execution reads the configured APIs. stdout contains one final JSON report;
-stderr contains JSON events with the same `run_id`, mode, and build version.
+stderr contains JSON events with the same `run_id` and mode.
 Exit 0 means complete; 2 means invalid CLI/configuration/environment; 1 means a
 source, execution, cancellation, or report-output error. Forced termination can
 prevent the final report.
@@ -60,7 +60,6 @@ Decision fields distinguish observations, configured limits and comparison resul
 | `criteria.min_upload_ratio` | Minimum upload ratio from the applied rule (`ratio` in YAML). |
 | `criteria.min_seed_time` / `criteria.max_seed_time` | Configured minimum and optional maximum seeding durations. |
 | `criteria.*_met` | Result of comparing the observation with the named limit. |
-| `app_version` | Arrtify's build version, distinct from external service versions. |
 
 A rule is satisfied when `(min_upload_ratio_met AND min_seed_time_met) OR
 max_seed_time_met`. The reason is `rule_satisfied` or `rule_not_satisfied`,
@@ -245,11 +244,13 @@ normalization and remove-target fuzzing pilots. See [development.md](development
 API contracts, limits, test decisions, and boundaries of the evidence.
 
 GitHub Actions verifies changes with read-only repository permissions. A separate
-job publishes `ghcr.io/zewelor/arrtify` for linux/amd64 and linux/arm64, stamps
-`app_version` with the source commit, and reports its digest. See the
-[publication rules](development.md#image-publication) for eligible pushes and
-manual modes. Only the publish job receives package write permission. GitOps
-pins the published digest. Renovate uses shared Go and GitHub Actions presets
+job publishes `ghcr.io/zewelor/arrtify` for linux/amd64 and linux/arm64. GitOps
+pins the published OCI index digest. Use the full commit tag and the
+[separate build attestation](development.md#image-publication) to trace a
+deployment to source; multiple commits can produce the same index.
+
+Only the publish job receives write permissions (`packages`, `attestations`, and
+`id-token`). Renovate uses shared Go and GitHub Actions presets
 and pins Action updates. Action updates may automerge after CI. Other
 dependencies remain manual.
 

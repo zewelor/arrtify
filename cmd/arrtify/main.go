@@ -18,8 +18,6 @@ import (
 	"github.com/zewelor/arrtify/internal/cleaner"
 )
 
-var version = "dev"
-
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -60,13 +58,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 			a.Value = slog.TimeValue(a.Value.Time().UTC())
 		}
 		return a
-	}})).With("run_id", runID, "app_version", version)
+	}})).With("run_id", runID)
 	logger := baseLogger.With("mode", mode)
 	report := cleaner.RunReport{DryRun: true, Status: "complete", Decisions: []cleaner.Decision{}}
 	finish := func(code int) int {
 		report.RunID = runID
 		report.Mode = mode
-		report.Version = version
 		report.DurationSeconds = time.Since(started).Seconds()
 		logger.Info(
 			"run finished",

@@ -9,7 +9,6 @@ type RunReport struct {
 	TrackerLabelsChanged int        `json:"tracker_labels_changed"`
 	RunID                string     `json:"run_id"`
 	Mode                 string     `json:"mode"`
-	Version              string     `json:"app_version"`
 	Status               string     `json:"status"`
 	Scanned              int        `json:"scanned"`
 	Planned              int        `json:"planned"`

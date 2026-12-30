@@ -2,7 +2,6 @@ FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5-alpine@sha256:116
 
 ARG TARGETOS
 ARG TARGETARCH
-ARG VERSION=dev
 
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -12,7 +11,7 @@ COPY internal ./internal
 RUN test -s /etc/ssl/certs/ca-certificates.crt \
     && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
         go build -buildvcs=false -trimpath \
-        -ldflags "-s -w -X main.version=${VERSION}" \
+        -ldflags "-s -w" \
         -o /out/arrtify ./cmd/arrtify
 
 FROM scratch

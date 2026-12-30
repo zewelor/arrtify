@@ -91,8 +91,7 @@ After verification, a push publishes `latest` and the full commit SHA when it
 changes production image inputs. These include non-test Go files in
 `cmd/arrtify` and `internal/cleaner`, `go.mod`, `go.sum`, `Dockerfile`,
 `Dockerfile.dockerignore`, and `.dockerignore`. Tests, fixtures, the configuration
-example, and CI changes alone run checks without publishing. The image reports
-the published commit SHA as its version.
+example, and CI changes alone run checks without publishing.
 
 A newer production input change on the first-parent history of `main`
 supersedes an older image build, even if the newer run fails or the change is
@@ -104,6 +103,45 @@ Use `recover_latest` to publish `latest` and the full commit SHA even after a
 push that only changed documentation, tests, or tooling. Recovery fails if
 `main` advances before the publication check. Start a new recovery run on
 `main` in that case. The workflow summary records the published image by digest.
+
+GitOps pins the two-platform OCI index. For a fixed builder and the same
+production inputs, the index should stay identical across revisions. CI sets
+`SOURCE_DATE_EPOCH=0`, rewrites layer timestamps and supplies only a stable
+repository source label. The Go build disables VCS stamping and trims paths,
+and the binary does not embed a build version.
+
+Each successful push to GHCR is followed by a separate GitHub build attestation
+for the exact index digest, including diagnostic builds. Keeping provenance
+outside the index lets several verified revisions share a digest. If attestation
+fails, the job fails and the tags may already exist. Check the run and verify
+the expected revision before using the digest. With registry access, set
+`DIGEST` to the summary's `sha256:…` and `REVISION` to the run's full commit SHA:
+
+```sh
+gh attestation verify "oci://ghcr.io/zewelor/arrtify@$DIGEST" \
+  --repo zewelor/arrtify --signer-workflow zewelor/arrtify/.github/workflows/ci.yml \
+  --source-ref refs/heads/main --source-digest "$REVISION"
+```
+
+For local reproducibility checks, run the following in two disposable source
+copies with identical production inputs and distinct revision tags. Set
+`REVISION` for each copy. Repeat after changing a compiled string in one copy.
+
+```sh
+out=$(mktemp -d)
+docker buildx build --no-cache --platform linux/amd64,linux/arm64 \
+  --tag "ghcr.io/zewelor/arrtify:$REVISION" --provenance=false \
+  --build-arg SOURCE_DATE_EPOCH=0 \
+  --label org.opencontainers.image.source=https://github.com/zewelor/arrtify \
+  --output "type=oci,oci-mediatypes=true,rewrite-timestamp=true,dest=$out/image.tar" \
+  --metadata-file "$out/build.json" .
+jq -r '."containerimage.digest"' "$out/build.json"
+```
+
+Compare the index digest from Buildx. Archive bytes can vary with tag metadata.
+Expect equal digests for the first pair and a different digest for the changed
+binary. Local exports and native smoke tests leave GHCR publication, attestation
+verification and target-cluster execution unverified.
 
 ## Compatibility
 
@@ -226,12 +264,6 @@ An independent read-only review of destructive RPC and partial failures found no
 actionable defects. A combined label-success/cleanup-unknown CLI regression case
 also verifies retained label reporting and no later removal. Production activation
 and live NAS/Storage Box behavior remain separate proof boundaries.
-
-Source builds use `-buildvcs=false` and identify themselves as `dev`. Published
-container builds stamp their source commit through the Dockerfile VERSION
-argument. A separate trusted Actions job publishes only after the complete
-local/CI gate. Native tests and an image cross-build do not prove target-cluster
-execution.
 
 ## Local Go skills
 

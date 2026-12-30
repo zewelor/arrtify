@@ -1,7 +1,5 @@
 set dotenv-load := false
 
-version := env("ARRTIFY_VERSION", "dev")
-
 default:
     @just --list
 
@@ -37,7 +35,7 @@ build:
 
 image-build:
     docker buildx build --check .
-    docker buildx build --load --pull --build-arg VERSION={{version}} --tag arrtify:test .
+    docker buildx build --load --pull --build-arg SOURCE_DATE_EPOCH=0 --tag arrtify:test .
 
 container-test: image-build
     ARRTIFY_TEST_IMAGE=arrtify:test go test -count=1 ./tests/e2e -run '^TestContainer'

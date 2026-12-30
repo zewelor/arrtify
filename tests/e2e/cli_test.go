@@ -584,10 +584,13 @@ func verifyOutput(t *testing.T, out, logs []byte, code int) cleaner.RunReport {
 	if err := json.Unmarshal(out, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if _, legacy := payload["version"]; legacy || payload["app_version"] != report.Version {
-		t.Fatal("ambiguous application version field")
+	if _, hasVersion := payload["version"]; hasVersion {
+		t.Fatal("unexpected version field in report")
 	}
-	if report.RunID == "" || report.Version == "" || report.DurationSeconds < 0 {
+	if _, hasAppVersion := payload["app_version"]; hasAppVersion {
+		t.Fatal("unexpected app_version field in report")
+	}
+	if report.RunID == "" || report.DurationSeconds < 0 {
 		t.Fatalf("missing run metadata %+v", report)
 	}
 	if report.Scanned != report.Skipped+report.WouldDelete+report.Removed+report.Failed+report.Unknown+report.NotAttempted {
@@ -615,10 +618,13 @@ func verifyOutput(t *testing.T, out, logs []byte, code int) cleaner.RunReport {
 		if err := decoder.Decode(&event); err != nil {
 			t.Fatal(err)
 		}
-		if _, legacy := event["version"]; legacy {
-			t.Fatal("ambiguous version field in log")
+		if _, hasVersion := event["version"]; hasVersion {
+			t.Fatal("unexpected version field in log")
 		}
-		if event["run_id"] != report.RunID || event["mode"] != report.Mode || event["app_version"] != report.Version {
+		if _, hasAppVersion := event["app_version"]; hasAppVersion {
+			t.Fatal("unexpected app_version field in log")
+		}
+		if event["run_id"] != report.RunID || event["mode"] != report.Mode {
 			t.Fatal("log/report metadata mismatch")
 		}
 		switch event["event"] {
